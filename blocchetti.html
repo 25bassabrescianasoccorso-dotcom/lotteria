@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Blocchetti Assegnati</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body { font-family: Arial, sans-serif; background:#eefaf1; color:#064420; padding:16px;}
+h1{text-align:center; color:#056608;}
+.box{background:#dff4e6;padding:12px;border-radius:8px;margin-top:12px;}
+input,button{padding:8px;border-radius:6px;border:1px solid #9bbfa7;}
+.btn{background:#27ae60;color:white;border:none;cursor:pointer;padding:8px 12px;border-radius:6px;}
+table{width:100%;border-collapse:collapse;margin-top:10px;}
+th,td{border:1px solid #cfe9d6;padding:8px;text-align:left;}
+th{background:#bfe6c6;}
+.green{background:#b2f2bb;}
+.red{background:#ffc9c9;}
+</style>
+</head>
+<body>
+<h1>Blocchetti Assegnati</h1>
+
+<div class="box">
+<h3>Nuovo blocchetto</h3>
+<input id="assegnatario" placeholder="Nome assegnatario">
+<input id="inizio" placeholder="Numero inizio">
+<input id="fine" placeholder="Numero fine">
+<input type="number" id="restituito" placeholder="Importo restituito (€)" min="0">
+<button class="btn" id="aggiungi">Aggiungi blocchetto</button>
+</div>
+
+<div class="box">
+<h3>Elenco Blocchetti</h3>
+<table>
+<thead>
+<tr>
+<th>Assegnatario</th>
+<th>Inizio</th>
+<th>Fine</th>
+<th>Tot. biglietti (€)</th>
+<th>Importo restituito (€)</th>
+<th>Biglietti non venduti</th>
+<th>Azioni</th>
+</tr>
+</thead>
+<tbody id="tabella"></tbody>
+</table>
+</div>
+
+<div style="margin-top:12px">
+<button class="btn" onclick="window.location.href='lotteria.html'">Torna a Lotteria</button>
+</div>
+
+<script>
+const STORAGE_BLOCCHETTI='blocchetti';
+let blocchetti=JSON.parse(localStorage.getItem(STORAGE_BLOCCHETTI))||[];
+
+function save(){localStorage.setItem(STORAGE_BLOCCHETTI,JSON.stringify(blocchetti));}
+function render(){
+  const tbody=document.getElementById('tabella'); tbody.innerHTML='';
+  blocchetti.forEach((b,i)=>{
+    const tot=(parseInt(b.fine)-parseInt(b.inizio)+1);
+    const nonvenduti=tot-b.restituito;
+    const tr=document.createElement('tr');
+    tr.className=(b.restituito===tot)?'green':'red';
+    tr.innerHTML=`<td>${b.assegnatario}</td>
+      <td>${b.inizio}</td><td>${b.fine}</td>
+      <td>${tot}</td>
+      <td contenteditable onblur="updateRest(${i},this)">${b.restituito}</td>
+      <td>${nonvenduti}</td>
+      <td><button onclick="elimina(${i})">X</button></td>`;
+    tbody.appendChild(tr);
+  });
+}
+function elimina(i){blocchetti.splice(i,1); save(); render();}
+function updateRest(i,td){const val=parseInt(td.textContent)||0; blocchetti[i].restituito=val; save(); render();}
+document.getElementById('aggiungi').addEventListener('click',()=>{
+  const a=document.getElementById('assegnatario').value.trim();
+  const i=document.getElementById('inizio').value.trim();
+  const f=document.getElementById('fine').value.trim();
+  const r=parseInt(document.getElementById('restituito').value)||0;
+  if(!a||!i||!f) return alert('Compila tutti i campi');
+  blocchetti.push({assegnatario:a,inizio:i,fine:f,restituito:r});
+  save(); render();
+  document.getElementById('assegnatario').value='';
+  document.getElementById('inizio').value='';
+  document.getElementById('fine').value='';
+  document.getElementById('restituito').value='';
+});
+render();
+</script>
+</body></html>// 🔹 Sincronizzazione con Google Sheet
+document.getElementById('syncGoogle').addEventListener('click', ()=>{
+  const url='https://script.google.com/macros/s/AKfycbyKAJT7ADv93Q3Mm6ZQmV_iOFDHsN1mI0ya38bdHxRY9oNFt2vRarKu9ffGmk7WXchmMw/exec'; // <-- qui il tuo URL
+  const payload = { tipo: 'blocchetti', record: blocchetti };
+  
+  fetch(url, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+    headers: { 'Content-Type': 'application/json' }
+  })
+  .then(res => res.json())
+  .then(d => alert('Backup completato!'))
+  .catch(err => alert('Errore backup: ' + err));
+});

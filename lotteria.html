@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Registro Lotteria</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+body { font-family: Arial, sans-serif; background:#eefaf1; color:#064420; padding:16px;}
+h1{text-align:center; color:#056608;}
+.obi{font-size:36px;font-weight:700;}
+.box{background:#dff4e6;padding:12px;border-radius:8px;margin-top:12px;}
+label{margin-right:8px;}
+input,select,button{padding:8px;border-radius:6px;border:1px solid #9bbfa7;}
+.btn{background:#27ae60;color:white;border:none;cursor:pointer;padding:8px 12px;border-radius:6px;}
+table{width:100%;border-collapse:collapse;margin-top:10px;}
+th,td{border:1px solid #cfe9d6;padding:8px;text-align:left;}
+th{background:#bfe6c6;}
+.small{font-size:0.9rem;color:#235a39;}
+.hidden{display:none;}
+</style>
+</head>
+<body>
+<h1>Registro Vendite - Lotteria</h1>
+<div class="obi">OBIETTIVO: €<span id="obbiettivo">10000</span></div>
+
+<div class="box">
+<h3>Login Operatore</h3>
+<label>Seleziona operatore:</label>
+<select id="selectOperatore"></select>
+<button class="btn" id="loginOperatore">Login</button>
+<div class="small">Operatore corrente: <span id="operatoreCorrente">-</span> (<span id="ruoloCorrente"></span>)</div>
+<div class="hidden" id="adminPanel">
+<h4>Gestione operatori (solo Admin)</h4>
+<input id="nuovoOperatore" placeholder="Nome operatore">
+<select id="ruoloNuovo"><option value="vendita">Vendita biglietti</option><option value="blocchetti">Assegnazione blocchetti</option><option value="visura">Visura</option></select>
+<button class="btn" id="aggiungiOperatore">Aggiungi</button>
+</div>
+</div>
+
+<div class="box" id="formSingola">
+<h3>Registra biglietto singolo</h3>
+<input id="nome" placeholder="Cognome e Nome">
+<input id="telefono" placeholder="Telefono">
+<input id="biglietto" placeholder="Numero biglietto (max 6 char)" maxlength="6">
+<button class="btn" id="btnAggiungi">Aggiungi</button>
+</div>
+
+<div class="box hidden" id="formMultipla">
+<h3>Aggiungi N biglietti anonimi</h3>
+<input type="number" id="quantitaMultipla" min="1" value="1" style="width:80px">
+<button class="btn" id="btnAggiungiMultipli">Aggiungi multipli</button>
+</div>
+
+<div class="box">
+<h3>Registro Vendite</h3>
+<table><thead><tr><th>NOME</th><th>TELEFONO</th><th>BIGLIETTO</th><th>OPERATORE</th><th>DATA/ORA</th></tr></thead><tbody id="tabellaVendite"></tbody></table>
+</div>
+
+<div class="box">
+<h3>Audit log</h3>
+<table><thead><tr><th>Data/Ora</th><th>Operatore</th><th>Ruolo</th><th>Azione</th><th>Dettagli</th></tr></thead><tbody id="logBody"></tbody></table>
+</div>
+
+<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+<button class="btn" id="stampaPDF">Stampa PDF</button>
+<button class="btn" id="esportaExcel">Esporta Excel</button>
+<button class="btn" id="apriBlocchetti">Blocchetti Assegnati</button>
+<button class="btn" id="syncGoogle">Sincronizza Google Sheet</button>
+</div>
+
+<script>
+const STORAGE_VENDITE='vendite', STORAGE_LOG='lotteria_log', STORAGE_OPERATORI='operatori';
+let vendite=JSON.parse(localStorage.getItem(STORAGE_VENDITE))||[];
+let log=JSON.parse(localStorage.getItem(STORAGE_LOG))||[];
+let operatori=JSON.parse(localStorage.getItem(STORAGE_OPERATORI))||[{nome:'Admin',ruolo:'amministratore'}];
+let operatoreCorrente=null;
+
+function nowStr(){return new Date().toLocaleString();}
+function addLog(action, details){log.unshift({dt:nowStr(),operatore:operatoreCorrente?.nome||'',ruolo:operatoreCorrente?.ruolo||'',action,details});localStorage.setItem(STORAGE_LOG,JSON.stringify(log)); renderLog();}
+function renderLog(){const tbody=document.getElementById('logBody'); tbody.innerHTML='';log.forEach(e=>{const tr=document.createElement('tr'); tr.innerHTML=`<td>${e.dt}</td><td>${e.operatore}</td><td>${e.ruolo}</td><td>${e.action}</td><td>${e.details}</td>`; tbody.appendChild(tr);});}
+function saveVendite(){localStorage.setItem(STORAGE_VENDITE,JSON.stringify(vendite));}
+function renderVendite(){const tbody=document.getElementById('tabellaVendite'); tbody.innerHTML='';vendite.forEach(v=>{const tr=document.createElement('tr'); tr.innerHTML=`<td>${(v.nome||'').toUpperCase()}</td><td>${v.telefono||''}</td><td>${v.biglietto||''}</td><td>${v.operatore||''}</td><td>${v.dt||''}</td>`; tbody.appendChild(tr);}); updateObiettivo();}
+function updateObiettivo(){document.getElementById('obbiettivo').textContent=10000-vendite.length;}
+
+function renderOperatori(){
+  const sel=document.getElementById('selectOperatore'); sel.innerHTML='';operatori.forEach(op=>{const opt=document.createElement('option');opt.value=op.nome;opt.textContent=op.nome+' ('+op.ruolo+')';sel.appendChild(opt);});
+}
+renderOperatori();
+
+document.getElementById('loginOperatore').addEventListener('click',()=>{
+  const sel=document.getElementById('selectOperatore'); const op=operatori.find(o=>o.nome===sel.value); if(!op) return alert('Seleziona operatore'); operatoreCorrente=op;
+  document.getElementById('operatoreCorrente').textContent=op.nome; document.getElementById('ruoloCorrente').textContent=op.ruolo;
+  document.getElementById('adminPanel').classList.toggle('hidden',op.ruolo!=='amministratore');
+  document.getElementById('formSingola').classList.toggle('hidden',!(op.ruolo==='vendita'||op.ruolo==='amministratore'));
+  document.getElementById('formMultipla').classList.toggle('hidden',!(op.ruolo==='vendita'||op.ruolo==='amministratore'));
+});
+
+document.getElementById('aggiungiOperatore').addEventListener('click',()=>{
+  const nome=document.getElementById('nuovoOperatore').value.trim(); const ruolo=document.getElementById('ruoloNuovo').value;
+  if(!nome) return alert('Inserisci nome'); if(operatori.find(o=>o.nome===nome)) return alert('Nome già esistente');
+  operatori.push({nome,ruolo}); localStorage.setItem(STORAGE_OPERATORI,JSON.stringify(operatori)); renderOperatori();
+  addLog('Aggiungi operatore',nome+' ruolo: '+ruolo);
+  document.getElementById('nuovoOperatore').value='';
+});
+
+document.getElementById('btnAggiungi').addEventListener('click',()=>{
+  if(!operatoreCorrente || (operatoreCorrente.ruolo!=='vendita' && operatoreCorrente.ruolo!=='amministratore')) return alert('Permesso negato');
+  const nome=document.getElementById('nome').value.trim(); const tel=document.getElementById('telefono').value.trim(); const big=document.getElementById('biglietto').value.trim();
+  if(!nome || !big) return alert('Compila nome e biglietto'); vendite.push({nome,telefono:tel,biglietto:big,operatore:operatoreCorrente.nome,ruolo:operatoreCorrente.ruolo,dt:nowStr()});
+  saveVendite(); renderVendite(); addLog('Vendita singola',nome+' - '+big); document.getElementById('nome').value='';document.getElementById('telefono').value='';document.getElementById('biglietto').value='';
+});
+
+document.getElementById('btnAggiungiMultipli').addEventListener('click',()=>{
+  if(!operatoreCorrente || (operatoreCorrente.ruolo!=='vendita' && operatoreCorrente.ruolo!=='amministratore')) return alert('Permesso negato');
+  const q=parseInt(document.getElementById('quantitaMultipla').value)||0; if(q<1)return alert('Quantità valida');
+  for(let i=0;i<q;i++){const code='A'+(Date.now().toString().slice(-5))+i; vendite.push({nome:'ANONIMO',telefono:'',biglietto:code,operatore:operatoreCorrente.nome,ruolo:operatoreCorrente.ruolo,dt:nowStr()});}
+  saveVendite(); renderVendite(); addLog('Vendita multipla','Aggiunti '+q+' biglietti anonimi');
+});
+
+document.getElementById('stampaPDF').addEventListener('click',()=>{
+  const { jsPDF } = window.jspdf; const doc=new jsPDF(); doc.text("REGISTRO VENDITE",14,20); doc.autoTable({head:[['NOME','TELEFONO','BIGLIETTO']],body:vendite.map(v=>[(v.nome||'').toUpperCase(),v.telefono||'',v.biglietto||'']),startY:30}); doc.save('registro_lotteria.pdf'); addLog('Stampa PDF','Registro vendite stampato');
+});
+
+document.getElementById('esportaExcel').addEventListener('click',()=>{
+  const wb=XLSX.utils.book_new(); const ws=XLSX.utils.json_to_sheet(vendite.map(v=>({NOME:(v.nome||'').toUpperCase(),TELEFONO:v.telefono||'',BIGLIETTO:v.biglietto||''}))); XLSX.utils.book_append_sheet(wb,ws,'Vendite'); XLSX.writeFile(wb,'registro_lotteria.xlsx'); addLog('Esporta Excel','Registro vendite esportato');
+});
+
+document.getElementById('apriBlocchetti').addEventListener('click',()=>{
+  if(!operatoreCorrente) return alert('Seleziona operatore'); window.location.href='blocchetti.html';
+});
+
+document.getElementById('syncGoogle').addEventListener('click',()=>{
+  const url='https://script.google.com/macros/s/AKfycbyKAJT7ADv93Q3Mm6ZQmV_iOFDHsN1mI0ya38bdHxRY9oNFt2vRarKu9ffGmk7WXchmMw/exec'; // tuo URL Google Script
+  const payload={tipo:'vendite',record:vendite};
+  fetch(url,{method:'POST',body:JSON.stringify(payload),headers:{'Content-Type':'application/json'}})
+    .then(res=>res.json()).then(d=>alert('Backup completato!')).catch(err=>alert('Errore backup: '+err));
+});
+
+renderVendite(); renderLog();
+</script>
+</body></html>
